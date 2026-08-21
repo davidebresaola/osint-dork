@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>osint-dork</title>
+<style>
+  :root{
+    --bg:#fff; --fg:#202124; --muted:#5f6368; --line:#dfe1e5;
+    --accent:#1a73e8; --accent-2:#188038; --warn:#c5221f; --warnbg:#fce8e6;
+    --chip:#f1f3f4; --card:#fff; --shadow:0 1px 6px rgba(32,33,36,.28);
+  }
+  @media (prefers-color-scheme:dark){
+    :root{--bg:#202124;--fg:#e8eaed;--muted:#9aa0a6;--line:#3c4043;
+      --chip:#303134;--card:#292a2d;--warnbg:#3a1d1b;--shadow:0 1px 6px rgba(0,0,0,.5);}
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Arial,system-ui,sans-serif;background:var(--bg);color:var(--fg);}
+  a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
+  .wrap{max-width:720px;margin:0 auto;padding:0 20px}
+
+  /* --- Home --- */
+  #home{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+  .logo{font-size:64px;font-weight:700;letter-spacing:-2px;margin-bottom:6px}
+  .logo .d{color:var(--accent)} .logo .o{color:var(--accent-2)}
+  .tag{color:var(--muted);margin-bottom:28px;font-size:14px}
+  .searchbar{display:flex;align-items:center;width:min(560px,92vw);border:1px solid var(--line);
+    border-radius:24px;padding:10px 18px;box-shadow:var(--shadow);background:var(--card)}
+  .searchbar:focus-within{box-shadow:0 1px 10px rgba(26,115,232,.4)}
+  .searchbar input{flex:1;border:0;outline:0;font-size:16px;background:transparent;color:var(--fg)}
+  .searchbar svg{fill:var(--muted);width:20px;height:20px;margin-right:12px;flex:none}
+  .btns{margin-top:26px;display:flex;gap:12px}
+  button.go{background:var(--chip);border:1px solid transparent;color:var(--fg);
+    padding:10px 18px;border-radius:6px;font-size:14px;cursor:pointer}
+  button.go:hover{border-color:var(--line);box-shadow:var(--shadow)}
+  button.primary{background:var(--accent);color:#fff}
+
+  .adv-toggle{margin-top:22px;font-size:13px;color:var(--accent);cursor:pointer}
+  #advanced{margin-top:18px;width:min(560px,92vw);background:var(--card);border:1px solid var(--line);
+    border-radius:12px;padding:16px 18px;display:none}
+  #advanced.show{display:block}
+  .row{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:14px}
+  .row label{cursor:pointer}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .seg button{background:transparent;border:0;padding:6px 12px;color:var(--fg);cursor:pointer;font-size:13px}
+  .seg button.active{background:var(--accent);color:#fff}
+  .warn{background:var(--warnbg);color:var(--warn);border-radius:8px;padding:10px 12px;font-size:12.5px;margin-top:8px}
+
+  /* --- Results --- */
+  #results{display:none;padding:24px 0 60px}
+  #results.show{display:block}
+  .topbar{display:flex;align-items:center;gap:16px;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:8px}
+  .topbar .mini{font-size:26px;font-weight:700;letter-spacing:-1px;cursor:pointer}
+  .topbar .mini .d{color:var(--accent)} .topbar .mini .o{color:var(--accent-2)}
+  .topbar .q{flex:1;border:1px solid var(--line);border-radius:20px;padding:8px 16px;background:var(--card);color:var(--fg)}
+  .status{color:var(--muted);font-size:13px;margin:10px 0}
+  .spinner{display:inline-block;width:14px;height:14px;border:2px solid var(--line);
+    border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;vertical-align:middle;margin-right:6px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:14px 0;overflow-wrap:anywhere;overflow-x:hidden}
+  .card h3{margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px}
+  .count{background:var(--chip);border-radius:10px;padding:1px 8px;font-size:12px;color:var(--muted)}
+  .list{font-size:13.5px;line-height:1.7;word-break:break-all}
+  .kv{display:grid;grid-template-columns:120px minmax(0,1fr);gap:4px 12px;font-size:13px}
+  .kv .k{color:var(--muted)}
+  .kv > div{overflow-wrap:anywhere;word-break:break-word;min-width:0}
+  .badge{display:inline-block;background:var(--warnbg);color:var(--warn);border-radius:4px;padding:1px 6px;font-size:11px;font-weight:700;margin-left:6px}
+  .dork{font-family:ui-monospace,monospace;font-size:12.5px;background:var(--chip);padding:2px 6px;border-radius:4px}
+  details summary{cursor:pointer;color:var(--accent);font-size:13px}
+  .catgrid{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+  .cattag{background:var(--chip);border-radius:12px;padding:3px 10px;font-size:12px;color:var(--muted);cursor:pointer}
+  .cattag.active{background:var(--accent);color:#fff}
+</style>
+</head>
+<body>
+
+<!-- ============ HOME ============ -->
+<div id="home">
+  <div class="logo"><span class="d">osint</span><span style="color:var(--fg)">-</span><span class="o">dork</span></div>
+  <div class="tag">Ricognizione OSINT · scrivi un'azienda o un dominio</div>
+
+  <div class="searchbar">
+    <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 10-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1114 9.5 4.5 4.5 0 019.5 14z"/></svg>
+    <input id="q" placeholder="Azienda o dominio" autofocus
+           onkeydown="if(event.key==='Enter')startScan()">
+  </div>
+  <input id="domain" type="hidden">
+
+  <div class="btns">
+    <button class="go primary" onclick="startScan()">Cerca</button>
+    <button class="go" onclick="document.getElementById('q').value='';document.getElementById('q').focus()">Pulisci</button>
+  </div>
+
+  <div id="advanced" class="show">
+    <div style="font-size:13px;color:var(--muted);margin-bottom:10px">⚙️ Opzioni · il settore è rilevato in automatico</div>
+    <div class="row">
+      <span>Lingua dork:</span>
+      <span class="seg" id="langseg">
+        <button data-v="both" class="active" onclick="setLang(this)">Entrambe</button>
+        <button data-v="it" onclick="setLang(this)">IT</button>
+        <button data-v="en" onclick="setLang(this)">EN</button>
+      </span>
+    </div>
+    <div class="row"><input type="checkbox" id="browser"><label for="browser">Ricerca live via browser (risolvi il CAPTCHA una volta)</label></div>
+    <div class="row"><input type="checkbox" id="probe" onchange="toggleWarn()"><label for="probe"><b>Probe attivo</b>: sonda login/VPN/admin sui sottodomini</label></div>
+    <div class="row"><input type="checkbox" id="deep" onchange="toggleWarn()"><label for="deep"><b>Deep scan</b>: esegue le dork nel browser e analizza il contenuto delle pagine trovate</label></div>
+    <div id="deepopts" style="display:none;padding:6px 0 6px 26px;font-size:13px">
+      <div style="display:grid;grid-template-columns:auto 70px auto;gap:10px 12px;align-items:center">
+        <label for="deep_urls">Risultati da analizzare per ogni dork:</label>
+        <input type="number" id="deep_urls" value="10" min="1" max="50" oninput="saveState()"
+               style="width:64px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)">
+        <span style="color:var(--muted);font-size:12px">max 50</span>
+
+        <label for="deep_maxdorks">Numero di dork da eseguire:</label>
+        <input type="number" id="deep_maxdorks" value="20" min="0" max="200" oninput="saveState()"
+               style="width:64px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)">
+        <span style="color:var(--muted);font-size:12px">0 = tutte</span>
+      </div>
+    </div>
+    <div class="warn" id="probewarn" style="display:none">
+      ⚠️ Il <b>probe attivo</b> invia richieste HTTP ai sistemi del target e ne scarica le pagine
+      di login. È enumerazione <b>attiva</b>: usalo SOLO su target nel tuo scope autorizzato firmato.
+    </div>
+    <div class="row" id="probehttprow" style="display:none">
+      <input type="checkbox" id="probe_http"><label for="probe_http">Sonda anche http:// (oltre a https)</label>
+    </div>
+  </div>
+</div>
+
+<!-- ============ RESULTS ============ -->
+<div id="results">
+  <div class="wrap">
+    <div class="topbar">
+      <div class="mini" onclick="goHome()"><span class="d">osint</span><span style="color:var(--fg)">-</span><span class="o">dork</span></div>
+      <input class="q" id="q2" onkeydown="if(event.key==='Enter'){document.getElementById('q').value=this.value;startScan()}">
+      <button id="stopbtn" onclick="stopScan()" style="display:none;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn);padding:8px 16px;border-radius:20px;cursor:pointer;font-size:14px;white-space:nowrap">⏹ Stop</button>
+    </div>
+    <div class="status" id="status"></div>
+    <div id="cards"></div>
+  </div>
+</div>
+
+<script>
+let LANG='both';
+let CURRENT_JOB=null;
+
+// --- Persistence: survive page refresh via localStorage ---
+function saveState(){
+  const st={
+    q:document.getElementById('q').value,
+    domain:document.getElementById('domain').value,
+    lang:LANG,
+    browser:document.getElementById('browser').checked,
+    probe:document.getElementById('probe').checked,
+    probe_http:document.getElementById('probe_http').checked,
+    deep:document.getElementById('deep').checked,
+    deep_urls:document.getElementById('deep_urls').value,
+    deep_maxdorks:document.getElementById('deep_maxdorks').value,
+    job:CURRENT_JOB,
+  };
+  try{localStorage.setItem('osintdork', JSON.stringify(st));}catch(e){}
+}
+function loadState(){
+  let st; try{st=JSON.parse(localStorage.getItem('osintdork')||'{}');}catch(e){st={};}
+  if(st.q)document.getElementById('q').value=st.q;
+  if(st.domain)document.getElementById('domain').value=st.domain;
+  if(st.lang){LANG=st.lang;document.querySelectorAll('#langseg button').forEach(x=>x.classList.toggle('active',x.dataset.v===st.lang));}
+  ['browser','probe','probe_http','deep'].forEach(k=>{if(st[k]!==undefined)document.getElementById(k).checked=st[k];});
+  if(st.deep_urls)document.getElementById('deep_urls').value=st.deep_urls;
+  if(st.deep_maxdorks)document.getElementById('deep_maxdorks').value=st.deep_maxdorks;
+  toggleWarn();
+  // If a job was running/done, reattach to it after refresh.
+  if(st.job){
+    CURRENT_JOB=st.job;
+    document.getElementById('home').style.display='none';
+    document.getElementById('results').classList.add('show');
+    document.getElementById('q2').value=st.q||'';
+    reattach(st.job, st.q||'');
+  }
+}
+async function reattach(job,target){
+  setStatus('<span class="spinner"></span>Ripristino scansione…');
+  let s;
+  try{s=await (await fetch('/status/'+job)).json();}catch(e){setStatus('Sessione precedente non più disponibile. <a href="#" onclick="goHome();return false">Nuova ricerca</a>');return;}
+  if(s.error){setStatus('Sessione scaduta. <a href="#" onclick="goHome();return false">Nuova ricerca</a>');return;}
+  if(s.status==='done'){const r=await (await fetch('/results/'+job)).json();render(r);}
+  else if(s.status==='error'){setStatus('❌ '+esc(s.error));}
+  else{poll(job,target);}
+}
+
+function toggleAdv(){document.getElementById('advanced').classList.toggle('show')}
+function setLang(b){LANG=b.dataset.v;document.querySelectorAll('#langseg button').forEach(x=>x.classList.remove('active'));b.classList.add('active');saveState();}
+function toggleWarn(){
+  const on=document.getElementById('probe').checked;
+  const deep=document.getElementById('deep').checked;
+  document.getElementById('probewarn').style.display=(on||deep)?'block':'none';
+  document.getElementById('probehttprow').style.display=on?'flex':'none';
+  document.getElementById('deepopts').style.display=deep?'flex':'none';
+  // deep implies browser
+  if(deep) document.getElementById('browser').checked=true;
+}
+function goHome(){document.getElementById('results').classList.remove('show');document.getElementById('home').style.display='flex';document.getElementById('stopbtn').style.display='none';CURRENT_JOB=null;saveState();}
+function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+
+async function startScan(){
+  const target=document.getElementById('q').value.trim();
+  if(!target){document.getElementById('q').focus();return;}
+  const dom=document.getElementById('domain').value.trim();
+  const body={target,domain:dom,lang:LANG,
+    browser:document.getElementById('browser').checked,
+    probe:document.getElementById('probe').checked,
+    probe_http:document.getElementById('probe_http').checked,
+    deep:document.getElementById('deep').checked,
+    deep_urls_per_dork:parseInt(document.getElementById('deep_urls').value)||10,
+    deep_max_dorks:parseInt(document.getElementById('deep_maxdorks').value)||0};
+  saveState();
+  // switch to results view
+  document.getElementById('home').style.display='none';
+  const R=document.getElementById('results');R.classList.add('show');
+  document.getElementById('q2').value=target;
+  document.getElementById('cards').innerHTML='';
+  setStatus('<span class="spinner"></span>Avvio scansione di <b>'+esc(target)+'</b>…');
+  let job;
+  try{
+    const res=await fetch('/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    job=(await res.json()).job_id;
+  }catch(e){setStatus('❌ Errore di rete');return;}
+  CURRENT_JOB=job; saveState();
+  poll(job,target);
+}
+
+function setStatus(html){document.getElementById('status').innerHTML=html}
+
+const PHASE_ICON={
+  queued:'⏳',resolve:'🧠',subdomains:'🌐',dns:'🧭',wayback:'📄',github:'🐙',
+  sector:'🏷️',dorks:'🔍',deep:'🧠',probe:'🔒',captcha:'🧩'
+};
+const PHASE_NAME={
+  queued:'In coda',resolve:'Risoluzione dominio',subdomains:'Sottodomini (crt.sh)',
+  dns:'DNS & WHOIS',wayback:'Wayback Machine',github:'GitHub',sector:'Settore',
+  dorks:'Generazione dork',deep:'Deep scan (browser)',probe:'Probe login attivo',
+  captcha:'⚠️ Verifica anti-bot da risolvere'
+};
+let lastPhase=null, startTs=Date.now();
+
+async function stopScan(){
+  if(!CURRENT_JOB)return;
+  document.getElementById('stopbtn').textContent='⏹ Interrompo…';
+  try{await fetch('/stop/'+CURRENT_JOB,{method:'POST'});}catch(e){}
+}
+
+async function poll(job,target){
+  startTs=Date.now();
+  document.getElementById('stopbtn').style.display='inline-block';
+  document.getElementById('stopbtn').textContent='⏹ Stop';
+  for(let i=0;i<3000;i++){
+    await new Promise(r=>setTimeout(r,1000));
+    let s;
+    try{s=await (await fetch('/status/'+job)).json();}catch(e){continue;}
+    if(s.status==='error'){document.getElementById('stopbtn').style.display='none';setStatus('❌ '+esc(s.error));return;}
+    if(s.status==='cancelled'){document.getElementById('stopbtn').style.display='none';setStatus('⏹ Scansione interrotta. <a href="#" onclick="goHome();return false">Nuova ricerca</a>');return;}
+    if(s.status==='done'){document.getElementById('stopbtn').style.display='none';const r=await (await fetch('/results/'+job)).json();render(r);return;}
+    if(s.status==='running'||s.status==='queued'){
+      const ph=s.phase||'queued';
+      const icon=PHASE_ICON[ph]||'⚙️';
+      const name=PHASE_NAME[ph]||ph;
+      const el=Math.floor((Date.now()-startTs)/1000);
+      let html='<div style="line-height:1.9">';
+      html+='<div><span class="spinner"></span><b>'+esc(target)+'</b> <span style="color:var(--muted)">· '+el+'s</span></div>';
+      if(ph==='captcha'){
+        html+='<div class="warn" style="margin-top:6px;display:block">🧩 <b>Verifica anti-bot da risolvere</b><br>Risolvi il CAPTCHA nella <b>finestra del browser</b> che si è aperta. La scansione riprende <b>da sola</b> appena l\'hai risolto.'+(s.detail?'<br><span style="font-size:11px;opacity:.8">'+esc(s.detail)+'</span>':'')+'</div>';
+      } else {
+        html+='<div style="margin-top:4px">'+icon+' <b>'+esc(name)+'</b>'+(s.detail?' <span style="color:var(--muted)">· '+esc(s.detail)+'</span>':'')+'</div>';
+      }
+      // mini-timeline of phases
+      const order=['resolve','subdomains','dns','wayback','github','sector','dorks','deep','probe'];
+      const curIdx=order.indexOf(ph);
+      html+='<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:4px">';
+      order.forEach((p,idx)=>{
+        const done=curIdx>=0&&idx<curIdx;
+        const active=p===ph;
+        const c=active?'var(--accent)':(done?'var(--accent-2)':'var(--muted)');
+        const bg=active?'var(--chip)':'transparent';
+        html+='<span style="font-size:11px;color:'+c+';background:'+bg+';padding:2px 7px;border-radius:10px;border:1px solid var(--line)">'+(done?'✓ ':(active?'▸ ':''))+esc(PHASE_NAME[p])+'</span>';
+      });
+      html+='</div></div>';
+      setStatus(html);
+    }
+  }
+  setStatus('⏱️ Timeout');
+}
+
+function render(r){
+  let head='✅ Completato · <b>'+esc(r.target)+'</b>';
+  if(r.resolved_domain && r.resolved_source && r.resolved_source!=='input')
+    head+=' → dominio <b>'+esc(r.resolved_domain)+'</b> <span style="color:var(--muted)">('+esc(r.resolved_source)+')</span>';
+  if(r.sectors && r.sectors.length) head+=' · settore: '+r.sectors.map(esc).join(', ');
+  if(r.slug) head+=' · <a href="/files/'+esc(r.slug)+'" target="_blank">file</a>';
+  setStatus(head);
+  const C=document.getElementById('cards');C.innerHTML='';
+
+  // Domain-credential login endpoints: highest priority
+  if(r.domain_login_endpoints && r.domain_login_endpoints.length){
+    C.innerHTML+=card('🔑 Login con credenziali di dominio (AD / Entra ID)',r.domain_login_endpoints.length,
+      r.domain_login_endpoints.map(e=>`<div>${e.status} <a href="${esc(e.final_url)}" target="_blank">${esc(e.url)}</a> <span class="badge">${esc((e.domain_login||[]).join(', '))}</span><br><span style="color:var(--muted)">${esc(e.title)} · ${esc(e.kind)}</span></div>`).join(''));
+  }
+  // Deep scan: pages executed from dorks + analyzed
+  const ds=r.deep_scan||{};
+  if(ds.pages_analyzed){
+    const rows=(ds.high_relevance.length?ds.high_relevance:ds.pages).map(p=>{
+      const idp=(p.identity_providers||[]).length?` <span class="badge">${esc(p.identity_providers.join(', '))}</span>`:'';
+      const dl=(p.domain_login||[]).length?` <span class="badge">DOMAIN</span>`:'';
+      const kw=(p.sensitive_keywords||[]).length?`<br><span style="color:var(--warn)">⚠ keyword: ${esc(p.sensitive_keywords.join(', '))}</span>`:'';
+      const forms=(p.forms||[]).filter(f=>f.action_idp||f.password_field).map(f=>{
+        // Show the action without its (often huge) query string; keep it wrappable.
+        const act=(f.action||'').split('?')[0];
+        const q=(f.action||'').includes('?')?' <span style="opacity:.6">(+params)</span>':'';
+        return `<div style="color:var(--muted);font-size:12px;overflow-wrap:anywhere;margin-top:2px">form → ${esc(act)}${q} ${f.action_idp?('['+esc(f.action_idp)+']'):''} ${f.username_field?('· user='+esc(f.username_field)):''} ${f.password_field?('· pwd='+esc(f.password_field)):''}</div>`;
+      }).join('');
+      const dup=(p.duplicate_count>1)?` <span class="count">${p.duplicate_count}× path</span>`:'';
+      const cats=(p.found_via_all&&p.found_via_all.length>1)?(' · categorie: '+p.found_via_all.filter(Boolean).map(esc).join(', ')):('via '+esc((p.found_via||{}).category||'')+': '+esc((p.found_via||{}).query||''));
+      return `<div style="margin:8px 0"><a href="${esc(p.url)}" target="_blank">${esc(p.title||p.url)}</a>${dup}${idp}${dl}<br><span style="color:var(--muted);font-size:12px">${cats} · rel=${p.relevance}</span>${forms}${kw}</div>`;
+    }).join('');
+    C.innerHTML+=card('🧠 Deep scan · pagine eseguite e analizzate',ds.pages_analyzed,
+      (ds.high_relevance.length?`<div style="color:var(--muted);font-size:12px;margin-bottom:6px">${ds.high_relevance.length} ad alta rilevanza</div>`:'')+rows+
+      '<div style="margin-top:10px;font-size:12px"><a href="/out/'+esc(r.slug)+'/deep_prompt.md" target="_blank">📋 apri il prompt per l\'analisi AI (Claude Code)</a></div>');
+  } else if(r.deep_requested){
+    // Deep scan ran but found nothing to analyze (e.g. empty/unindexed domain).
+    const errnote = ds.error ? ` (${esc(ds.error)})` : '';
+    C.innerHTML+=card('🧠 Deep scan · eseguito',null,
+      `<div style="color:var(--muted)">Le dork sono state eseguite su Google + DuckDuckGo, ma non hanno restituito pagine da analizzare${errnote}.<br>Probabile causa: il dominio ha poco o nessun contenuto indicizzato dai motori.</div>`);
+  }
+
+  // Other login endpoints — with type filter (chips by kind)
+  if(r.login_endpoints && r.login_endpoints.length){
+    const KIND_LABEL={'webmail':'📧 Webmail','vpn':'🔐 VPN','sso-ad':'🎫 SSO / AD','login-rdp':'🖥️ RDP','admin':'⚙️ Admin','app':'🧩 App'};
+    const kinds=[...new Set(r.login_endpoints.map(e=>e.kind))].sort();
+    let chips='<div class="catgrid" id="lekinds"><span class="cattag active" data-k="*" onclick="filterKind(this)">tutti</span>'+
+      kinds.map(k=>`<span class="cattag" data-k="${esc(k)}" onclick="filterKind(this)">${esc(KIND_LABEL[k]||k)}</span>`).join('')+'</div>';
+    const rows='<div id="lelist">'+r.login_endpoints.map(e=>{
+      const dup=(e.catchall_count>1)?` <span class="count">${e.catchall_count}× path</span>`:'';
+      return `<div class="lerow" data-k="${esc(e.kind)}">${e.status} <a href="${esc(e.final_url)}" target="_blank">${esc(e.url)}</a>${dup} <span style="color:var(--muted)">${esc(e.label)}${e.has_password_field?' · password form':''}</span></div>`;
+    }).join('')+'</div>';
+    C.innerHTML+=card('🔒 Endpoint di login trovati',r.login_endpoints.length,chips+rows);
+  }
+  // Subdomains
+  if(r.subdomains && r.subdomains.length){
+    C.innerHTML+=card('🌐 Sottodomini',r.subdomains.length,
+      '<div class="list">'+r.subdomains.map(s=>esc(s)).join('<br>')+'</div>');
+  }
+  // DNS + RDAP
+  const dnsRows=Object.entries(r.dns||{}).map(([k,v])=>`<div class="k">${esc(k)}</div><div>${esc((v||[]).join(', '))}</div>`).join('');
+  const rd=r.rdap||{};
+  const rdRows=['registrar','registration','expiration','last changed'].filter(k=>rd[k]).map(k=>`<div class="k">${esc(k)}</div><div>${esc(rd[k])}</div>`).join('');
+  if(dnsRows||rdRows) C.innerHTML+=card('🧭 DNS & WHOIS',null,`<div class="kv">${rdRows}${dnsRows}</div>`);
+
+  // GitHub
+  if(r.github && r.github.length){
+    C.innerHTML+=card('🐙 GitHub',r.github.length,
+      r.github.map(g=>`<div><a href="${esc(g.url)}" target="_blank">${esc(g.repo)}</a> ⭐${g.stars} · ${esc(g.description)}</div>`).join(''));
+  } else {
+    C.innerHTML+=card('🐙 GitHub',0,'<span style="color:var(--muted)">Nessun repository pubblico collegato.</span>');
+  }
+
+  // Wayback docs
+  if(r.wayback_docs && r.wayback_docs.length){
+    C.innerHTML+=card('📄 Documenti storici (Wayback)',r.wayback_count,
+      '<details><summary>'+r.wayback_docs.length+' PDF archiviati</summary><div class="list">'+r.wayback_docs.map(u=>`<a href="${esc(u)}" target="_blank">${esc(u.split('/').pop())}</a>`).join('<br>')+'</div></details>');
+  }
+
+  // Dorks with category filter
+  if(r.dorks && r.dorks.length){
+    const executedWithHits = (r.deep_scan||{}).pages_analyzed>0;
+    let note;
+    if(executedWithHits)
+      note='<div style="font-size:12.5px;color:var(--accent-2);margin-bottom:8px">✓ Queste dork sono state <b>eseguite</b> dal Deep scan: i risultati sono nella card 🧠 Deep scan qui sopra. Puoi anche riaprirle a mano qui sotto.</div>';
+    else if(r.deep_requested)
+      note='<div style="font-size:12.5px;color:var(--muted);margin-bottom:8px">✓ Queste dork sono state <b>eseguite</b>, ma non hanno restituito pagine da analizzare (dominio con poco contenuto indicizzato). Puoi comunque riaprirle a mano qui sotto.</div>';
+    else
+      note='<div style="font-size:12.5px;color:var(--muted);margin-bottom:8px">ℹ️ Queste dork sono <b>generate</b> come riferimento: cliccale per aprirle nel motore. Per farle <b>eseguire e analizzare</b> automaticamente, attiva l\'opzione <b>Deep scan</b>.</div>';
+    const cats=[...new Set(r.dorks.map(d=>d.category))].sort();
+    let html=note+'<div class="catgrid" id="catgrid"><span class="cattag active" data-c="*" onclick="filterCat(this)">tutti</span>'+
+      cats.map(c=>`<span class="cattag" data-c="${esc(c)}" onclick="filterCat(this)">${esc(c)}</span>`).join('')+'</div>';
+    html+='<div id="dorklist">'+r.dorks.map(d=>dorkRow(d)).join('')+'</div>';
+    C.innerHTML+=card('🔍 Dork generati',r.dorks.length,html);
+  }
+
+  if(r.notes && r.notes.length){
+    C.innerHTML+=card('ℹ️ Note',null,r.notes.map(n=>`<div style="color:var(--muted)">${esc(n)}</div>`).join(''));
+  }
+  window.scrollTo(0,0);
+}
+
+function dorkRow(d){
+  return `<div class="drow" data-c="${esc(d.category)}" style="margin:7px 0">
+    <span class="dork">${esc(d.query)}</span>
+    <div style="font-size:12px;margin-top:2px">
+      <span style="color:var(--muted)">${esc(d.why)}</span> ·
+      <a href="${esc(d.links.google)}" target="_blank">Google</a> ·
+      <a href="${esc(d.links.bing)}" target="_blank">Bing</a> ·
+      <a href="${esc(d.links.duckduckgo)}" target="_blank">DDG</a>
+    </div></div>`;
+}
+function filterCat(el){
+  const c=el.dataset.c;
+  document.querySelectorAll('#catgrid .cattag').forEach(x=>x.classList.remove('active'));el.classList.add('active');
+  document.querySelectorAll('#dorklist .drow').forEach(x=>{x.style.display=(c==='*'||x.dataset.c===c)?'block':'none'});
+}
+function filterKind(el){
+  const k=el.dataset.k;
+  document.querySelectorAll('#lekinds .cattag').forEach(x=>x.classList.remove('active'));el.classList.add('active');
+  document.querySelectorAll('#lelist .lerow').forEach(x=>{x.style.display=(k==='*'||x.dataset.k===k)?'block':'none'});
+}
+function card(title,count,inner){
+  const c=(count!==null&&count!==undefined)?`<span class="count">${count}</span>`:'';
+  return `<div class="card"><h3>${title} ${c}</h3><div>${inner}</div></div>`;
+}
+
+// Restore UI + any in-flight/finished scan on page load (survives refresh).
+window.addEventListener('DOMContentLoaded', loadState);
+</script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+# --- Scan output: NEVER commit. Contains real recon data on real targets. ---
+out/
+*.log
+
+# --- Python virtual env & caches ---
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# --- Playwright persistent profile (cookies / session state) ---
+.osint-dork-profile/
+
+# --- Local editor / OS cruft ---
+.vscode/
+.idea/
+.DS_Store
+*.swp
+
+# --- Secrets / local config (should any be added later) ---
+.env
+*.local
