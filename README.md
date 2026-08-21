@@ -54,7 +54,7 @@ pubbliche e non tocca i sistemi target.
 ## 🚀 Avvio
 
 ```bash
-git clone <repo-url> osint-dork
+git clone https://github.com/davidebresaola/osint-dork.git
 cd osint-dork
 ./run.sh
 ```
